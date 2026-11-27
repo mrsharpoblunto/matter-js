@@ -166,17 +166,19 @@ var Common = require('../core/Common');
             constraint.angleB = bodyB.angle;
         }
 
-        var pointAWorld = pointA,
-            pointBWorld = pointB;
-
-        if (bodyA) pointAWorld = Vector.add(bodyA.position, pointA);
-        if (bodyB) pointBWorld = Vector.add(bodyB.position, pointB);
-
-        if (!pointAWorld || !pointBWorld)
+        // work in scalars instead of Vector temporaries: the vector helpers
+        // here each allocate a fresh { x, y } per constraint per solve, and
+        // the arithmetic is identical either way
+        if (!pointA || !pointB)
             return;
 
-        var delta = Vector.sub(pointAWorld, pointBWorld),
-            currentLength = Vector.magnitude(delta);
+        var pointAWorldX = bodyA ? bodyA.position.x + pointA.x : pointA.x,
+            pointAWorldY = bodyA ? bodyA.position.y + pointA.y : pointA.y,
+            pointBWorldX = bodyB ? bodyB.position.x + pointB.x : pointB.x,
+            pointBWorldY = bodyB ? bodyB.position.y + pointB.y : pointB.y,
+            deltaX = pointAWorldX - pointBWorldX,
+            deltaY = pointAWorldY - pointBWorldY,
+            currentLength = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
 
         // prevent singularity
         if (currentLength < Constraint._minLength) {
@@ -189,47 +191,50 @@ var Common = require('../core/Common');
             stiffness = isRigid ? constraint.stiffness * timeScale 
                 : constraint.stiffness * timeScale * timeScale,
             damping = constraint.damping * timeScale,
-            force = Vector.mult(delta, difference * stiffness),
+            forceX = deltaX * (difference * stiffness),
+            forceY = deltaY * (difference * stiffness),
             massTotal = (bodyA ? bodyA.inverseMass : 0) + (bodyB ? bodyB.inverseMass : 0),
             inertiaTotal = (bodyA ? bodyA.inverseInertia : 0) + (bodyB ? bodyB.inverseInertia : 0),
             resistanceTotal = massTotal + inertiaTotal,
             torque,
             share,
-            normal,
-            normalVelocity,
-            relativeVelocity;
+            normalX,
+            normalY,
+            normalVelocity;
     
         if (damping > 0) {
-            var zero = Vector.create();
-            normal = Vector.div(delta, currentLength);
+            normalX = deltaX / currentLength;
+            normalY = deltaY / currentLength;
 
-            relativeVelocity = Vector.sub(
-                bodyB && Vector.sub(bodyB.position, bodyB.positionPrev) || zero,
-                bodyA && Vector.sub(bodyA.position, bodyA.positionPrev) || zero
-            );
+            var velocityBX = bodyB ? bodyB.position.x - bodyB.positionPrev.x : 0,
+                velocityBY = bodyB ? bodyB.position.y - bodyB.positionPrev.y : 0,
+                velocityAX = bodyA ? bodyA.position.x - bodyA.positionPrev.x : 0,
+                velocityAY = bodyA ? bodyA.position.y - bodyA.positionPrev.y : 0,
+                relativeVelocityX = velocityBX - velocityAX,
+                relativeVelocityY = velocityBY - velocityAY;
 
-            normalVelocity = Vector.dot(normal, relativeVelocity);
+            normalVelocity = normalX * relativeVelocityX + normalY * relativeVelocityY;
         }
 
         if (bodyA && !bodyA.isStatic) {
             share = bodyA.inverseMass / massTotal;
 
             // keep track of applied impulses for post solving
-            bodyA.constraintImpulse.x -= force.x * share;
-            bodyA.constraintImpulse.y -= force.y * share;
+            bodyA.constraintImpulse.x -= forceX * share;
+            bodyA.constraintImpulse.y -= forceY * share;
 
             // apply forces
-            bodyA.position.x -= force.x * share;
-            bodyA.position.y -= force.y * share;
+            bodyA.position.x -= forceX * share;
+            bodyA.position.y -= forceY * share;
 
             // apply damping
             if (damping > 0) {
-                bodyA.positionPrev.x -= damping * normal.x * normalVelocity * share;
-                bodyA.positionPrev.y -= damping * normal.y * normalVelocity * share;
+                bodyA.positionPrev.x -= damping * normalX * normalVelocity * share;
+                bodyA.positionPrev.y -= damping * normalY * normalVelocity * share;
             }
 
             // apply torque
-            torque = (Vector.cross(pointA, force) / resistanceTotal) * Constraint._torqueDampen * bodyA.inverseInertia * (1 - constraint.angularStiffness);
+            torque = ((pointA.x * forceY - pointA.y * forceX) / resistanceTotal) * Constraint._torqueDampen * bodyA.inverseInertia * (1 - constraint.angularStiffness);
             bodyA.constraintImpulse.angle -= torque;
             bodyA.angle -= torque;
         }
@@ -238,21 +243,21 @@ var Common = require('../core/Common');
             share = bodyB.inverseMass / massTotal;
 
             // keep track of applied impulses for post solving
-            bodyB.constraintImpulse.x += force.x * share;
-            bodyB.constraintImpulse.y += force.y * share;
+            bodyB.constraintImpulse.x += forceX * share;
+            bodyB.constraintImpulse.y += forceY * share;
             
             // apply forces
-            bodyB.position.x += force.x * share;
-            bodyB.position.y += force.y * share;
+            bodyB.position.x += forceX * share;
+            bodyB.position.y += forceY * share;
 
             // apply damping
             if (damping > 0) {
-                bodyB.positionPrev.x += damping * normal.x * normalVelocity * share;
-                bodyB.positionPrev.y += damping * normal.y * normalVelocity * share;
+                bodyB.positionPrev.x += damping * normalX * normalVelocity * share;
+                bodyB.positionPrev.y += damping * normalY * normalVelocity * share;
             }
 
             // apply torque
-            torque = (Vector.cross(pointB, force) / resistanceTotal) * Constraint._torqueDampen * bodyB.inverseInertia * (1 - constraint.angularStiffness);
+            torque = ((pointB.x * forceY - pointB.y * forceX) / resistanceTotal) * Constraint._torqueDampen * bodyB.inverseInertia * (1 - constraint.angularStiffness);
             bodyB.constraintImpulse.angle += torque;
             bodyB.angle += torque;
         }
