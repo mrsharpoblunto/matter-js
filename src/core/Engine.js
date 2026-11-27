@@ -142,11 +142,17 @@ var Body = require('../body/Body');
         Events.trigger(engine, 'beforeSolve', event);
 
         // update all constraints (first pass)
-        Constraint.preSolveAll(allBodies);
-        for (i = 0; i < engine.constraintIterations; i++) {
-            Constraint.solveAll(allConstraints, delta);
+        // preSolveAll and postSolveAll only act on bodies with a non-zero
+        // constraint impulse, which only Constraint.solve writes, so when
+        // there are no constraints the whole pass is a no-op scan over all
+        // bodies and can be skipped
+        if (allConstraints.length > 0) {
+            Constraint.preSolveAll(allBodies);
+            for (i = 0; i < engine.constraintIterations; i++) {
+                Constraint.solveAll(allConstraints, delta);
+            }
+            Constraint.postSolveAll(allBodies);
         }
-        Constraint.postSolveAll(allBodies);
 
         // find all collisions
         var collisions = Detector.collisions(detector);
@@ -177,11 +183,13 @@ var Body = require('../body/Body');
         Resolver.postSolvePosition(allBodies);
 
         // update all constraints (second pass)
-        Constraint.preSolveAll(allBodies);
-        for (i = 0; i < engine.constraintIterations; i++) {
-            Constraint.solveAll(allConstraints, delta);
+        if (allConstraints.length > 0) {
+            Constraint.preSolveAll(allBodies);
+            for (i = 0; i < engine.constraintIterations; i++) {
+                Constraint.solveAll(allConstraints, delta);
+            }
+            Constraint.postSolveAll(allBodies);
         }
-        Constraint.postSolveAll(allBodies);
 
         // iteratively resolve velocity between collisions
         Resolver.preSolveVelocity(pairs.list);
