@@ -21,7 +21,7 @@ var Common = require('../core/Common');
      */
     Pairs.create = function(options) {
         return Common.extend({ 
-            table: {},
+            table: [],
             list: [],
             collisionStart: [],
             collisionActive: [],
@@ -71,7 +71,12 @@ var Common = require('../core/Common');
             } else {
                 // pair did not exist, create a new pair
                 pair = pairCreate(collision, timestamp);
-                pairsTable[pair.id] = pair;
+
+                var pairMinId = collision.bodyA.id < collision.bodyB.id ? collision.bodyA.id : collision.bodyB.id,
+                    pairMaxId = collision.bodyA.id < collision.bodyB.id ? collision.bodyB.id : collision.bodyA.id,
+                    pairRow = pairsTable[pairMinId] || (pairsTable[pairMinId] = []);
+
+                pairRow[pairMaxId] = pair;
 
                 // add the new pair
                 collisionStart[collisionStartIndex++] = pair;
@@ -99,7 +104,13 @@ var Common = require('../core/Common');
                 } else {
                     // remove inactive pairs if either body awake
                     collisionEnd[collisionEndIndex++] = pair;
-                    delete pairsTable[pair.id];
+
+                    var delMinId = pair.collision.bodyA.id < pair.collision.bodyB.id ? pair.collision.bodyA.id : pair.collision.bodyB.id,
+                        delMaxId = pair.collision.bodyA.id < pair.collision.bodyB.id ? pair.collision.bodyB.id : pair.collision.bodyA.id,
+                        delRow = pairsTable[delMinId];
+
+                    if (delRow)
+                        delRow[delMaxId] = null;
                 }
             }
         }
@@ -129,7 +140,7 @@ var Common = require('../core/Common');
      * @return {pairs} pairs
      */
     Pairs.clear = function(pairs) {
-        pairs.table = {};
+        pairs.table = [];
         pairs.list.length = 0;
         pairs.collisionStart.length = 0;
         pairs.collisionActive.length = 0;

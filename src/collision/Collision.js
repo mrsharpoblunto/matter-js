@@ -13,7 +13,6 @@ var Collision = {};
 module.exports = Collision;
 
 var Vertices = require('../geometry/Vertices');
-var Pair = require('./Pair');
 
 (function() {
     var _supports = [];
@@ -74,8 +73,18 @@ var Pair = require('./Pair');
         }
 
         // reuse collision records for gc efficiency
-        var pair = pairs && pairs.table[Pair.id(bodyA, bodyB)],
+        // the pair table is a two-level array indexed by body id (ordered
+        // low id first), so this lookup needs no string pair id
+        var pair = null,
             collision;
+
+        if (pairs) {
+            var minId = bodyA.id < bodyB.id ? bodyA.id : bodyB.id,
+                maxId = bodyA.id < bodyB.id ? bodyB.id : bodyA.id,
+                pairRow = pairs.table[minId];
+
+            pair = pairRow && pairRow[maxId];
+        }
 
         if (!pair) {
             collision = Collision.create(bodyA, bodyB);
